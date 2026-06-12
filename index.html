@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TittyJiggler</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0a0c">
+<meta name="description" content="Procedural WebGL bust with physically driven jiggle, coupled to your phone's accelerometer. NSFW tech demo.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='%230b0a0c'/%3E%3Ccircle%20cx='23'%20cy='35'%20r='13'%20fill='%23d9a18c'/%3E%3Ccircle%20cx='41'%20cy='35'%20r='13'%20fill='%23cf957f'/%3E%3Ccircle%20cx='21'%20cy='38'%20r='3.4'%20fill='%23804a3c'/%3E%3Ccircle%20cx='43'%20cy='38'%20r='3.4'%20fill='%23804a3c'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="vignette"></div>
+<div id="wordmark">TittyJiggler</div>
+<button id="gear" aria-label="Settings">
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+    <line x1="2" y1="5" x2="16" y2="5"/><circle cx="11.5" cy="5" r="2" fill="#0b0a0c"/>
+    <line x1="2" y1="13" x2="16" y2="13"/><circle cx="6.5" cy="13" r="2" fill="#0b0a0c"/>
+  </svg>
+</button>
+<div id="sheet"></div>
+<div id="toast"></div>
+<div id="nogl">This toy needs WebGL. Try a modern browser.</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

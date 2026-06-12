@@ -1,0 +1,12 @@
+{
+  "name": "TittyJiggler",
+  "short_name": "TittyJiggler",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0b0a0c",
+  "theme_color": "#0b0a0c",
+  "start_url": ".",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
