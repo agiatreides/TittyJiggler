@@ -17,9 +17,17 @@ they bounce; poke, grab, and fling with your fingers. **NSFW — stylized nudity
 | Gear button            | Settings sheet (tap outside to close)               |
 | Full screen            | Zero-UI mode; long-press anywhere (or Esc) to exit  |
 
-Settings: breast size / perk↔sag / separation / firmness, three skin presets
-(Caucasian · Tan · Black) with a tone slider inside each, areola size / shade /
-texture, nipple size and X/Y position. Everything persists in localStorage.
+Settings: breast size / perk↔sag / slender↔wide / separation / firmness /
+asymmetry, three skin presets (Caucasian · Tan · Black) with a tone slider
+inside each, areola size / shade / texture, nipple size and X/Y position —
+a parameter space tuned to span the documented breast-shape taxonomy (round,
+teardrop, bell, east-west, side-set, slender, athletic, relaxed, asymmetric).
+Everything persists in localStorage.
+
+The scene is always widescreen: phones held portrait get a CSS-rotated stage
+(browsers cannot lock orientation outside fullscreen). The ⛶ button gives true
+fullscreen + landscape lock on Android; iPhone Safari has no fullscreen API —
+Add to Home Screen for a chromeless launch.
 
 ## How it works
 

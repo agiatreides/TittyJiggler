@@ -30,6 +30,7 @@ export const VERT = /* glsl */ `
 precision highp float;
 
 uniform vec4 uShape;    // x size, y sag, z sep, w firm
+uniform vec4 uShape2;   // x width (slender..wide), y asymmetry, zw unused
 uniform vec4 uAreola;   // x areola radius ratio of R, y shade, z texture, w nipple
 uniform vec2 uNipPos;   // nipple offset, x lateral / y vertical, -1..1
 uniform vec3 uJig[2];   // primary jiggle offset per breast (cm)  [0]=left(-x)
@@ -67,24 +68,28 @@ float gauss2(vec2 d, vec2 s) {
 }
 
 void breast(vec2 p, float s, out float d, out float w, out float rn, out float lower, out vec2 aq, out float crease) {
-  // organic asymmetry: the pair is never a mirror image
-  float R = bR() * (s < 0.0 ? 1.030 : 0.985);
-  float depth = bDepth() * (s < 0.0 ? 1.015 : 0.99);
-  float sagS = bSag() * (s < 0.0 ? 1.05 : 0.97);
+  // organic asymmetry, magnitude on a slider: the pair is never a mirror image
+  float am = uShape2.y * 2.0;
+  float R = bR() * (1.0 + (s < 0.0 ? 0.030 : -0.015) * am);
+  float depth = bDepth() * (1.0 + (s < 0.0 ? 0.015 : -0.010) * am);
+  float sagS = bSag() * (1.0 + (s < 0.0 ? 0.05 : -0.03) * am);
   float sag = uShape.y;
-  vec2 c = vec2(s * bSep(), -1.5 + (s < 0.0 ? 0.18 : -0.12));
+  vec2 c = vec2(s * bSep(), -1.5 + (s < 0.0 ? 0.18 : -0.12) * am);
   vec2 q = p - c;
   q.x *= s; // +x = lateral (outward) on both sides
   float r0 = length(q) / R;
   float cw = pow(max(1.0 - r0 * r0 * 0.55, 0.0), 2.0);
   vec2 qs = vec2(q.x, q.y + sagS * cw); // sample up => mass settles down
+  qs.x -= 0.30 * uNipPos.x * R * cw;    // east-west: mass splays with nipple direction
   lower = clamp(-qs.y / R, 0.0, 1.0);
   float upper = clamp(qs.y / R, 0.0, 1.0);
   float Rl = R * (1.0
     + 0.30 * mix(0.45, 1.0, sag) * lower
     + 0.20 * clamp(q.x / R, 0.0, 1.2)
     - 0.10 * upper * sag);
-  float r = length(vec2(qs.x * 0.92, qs.y)) / Rl;
+  float W = mix(0.78, 1.18, uShape2.x);  // slender/narrow <-> wide/athletic footprint
+  depth *= pow(1.0 / W, 0.6);            // width-projection tradeoff at ~constant volume
+  float r = length(vec2(qs.x * 0.92 / W, qs.y)) / Rl;
   float k = 1.35 + upper * (0.55 + 1.1 * sag) - lower * 0.45 * sag;
   d = depth * pow(max(1.0 - r * r, 0.0), k);
   float scoop = sag * depth * 0.14 * gauss2(qs - vec2(0.0, R * 0.72), vec2(R * 0.85, R * 0.60));
@@ -169,6 +174,7 @@ precision highp float;
 uniform float uTone;
 uniform vec4 uAreola;
 uniform vec4 uShape;
+uniform sampler2D uMicro;
 
 varying vec3 vPos;
 varying vec2 vRest;
@@ -231,6 +237,51 @@ vec3 aces(vec3 x) {
   return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+// Penner pre-integrated skin diffuse, analytic LUT fit (Simon Yeung / GPU Pro 2)
+vec3 preIntSkin(float ndl, float curv01) {
+  float NdL = ndl * 0.5 + 0.5;
+  float curva = (1.0 / (curv01 * 0.4375 + 0.0625) - 2.0) / 14.0;
+  float omc = 1.0 - curva;
+  vec3 rangeMin = vec3(0.0, 0.3, 0.3);
+  vec3 rangeMax = vec3(1.0, 0.7, 0.7);
+  vec3 offs = vec3(0.0, 0.06, 0.06);
+  vec3 t = clamp(NdL * (1.0 / (rangeMax - rangeMin)) + (offs + rangeMin) / (rangeMin - rangeMax), 0.0, 1.0);
+  vec3 lowerLine = (t * t) * vec3(0.65, 0.5, 0.9);
+  lowerLine.r += 0.045;
+  lowerLine.b *= t.b;
+  vec3 m0 = vec3(1.75, 2.0, 1.97);
+  vec3 upperLine = clamp(NdL * m0 + vec3(0.99) - m0, 0.0, 1.0);
+  vec3 lerpMin = vec3(0.0, 0.35, 0.35);
+  vec3 lerpMax = vec3(1.0, 0.7, 0.6);
+  vec3 lt = clamp(NdL * (1.0 / (lerpMax - lerpMin)) + lerpMin / (lerpMin - lerpMax), 0.0, 1.0);
+  vec3 curve0 = mix(lowerLine, upperLine, lt * lt);
+  vec3 m1 = vec3(1.95, 2.0, 2.0);
+  vec3 curve1 = clamp(NdL * m1 + vec3(0.99, 0.99, 1.0) - m1, 0.0, 1.0);
+  float omc2 = omc * omc;
+  return mix(curve0, curve1, 1.0 - omc2 * omc2);
+}
+
+// 9-coeff SH irradiance, warm soft-studio probe (Ramamoorthi-Hanrahan eval)
+vec3 shIrradiance(vec3 n) {
+  float c1 = 0.429043;
+  float c2 = 0.511664;
+  float c3 = 0.743125;
+  float c4 = 0.886227;
+  float c5 = 0.247708;
+  vec3 L00  = vec3(0.40, 0.40, 0.41);
+  vec3 L1m1 = vec3(0.09, 0.09, 0.11);
+  vec3 L10  = vec3(0.06, 0.05, 0.04);
+  vec3 L11  = vec3(0.12, 0.10, 0.08);
+  vec3 L2m2 = vec3(0.02, 0.02, 0.01);
+  vec3 L2m1 = vec3(0.01, 0.00, -0.01);
+  vec3 L20  = vec3(-0.04, -0.05, -0.06);
+  vec3 L21  = vec3(0.04, 0.03, 0.02);
+  vec3 L22  = vec3(0.03, 0.01, -0.01);
+  return c1 * L22 * (n.x * n.x - n.y * n.y) + c3 * L20 * n.z * n.z + c4 * L00 - c5 * L20
+       + 2.0 * c1 * (L2m2 * n.x * n.y + L21 * n.x * n.z + L2m1 * n.y * n.z)
+       + 2.0 * c2 * (L11 * n.x + L1m1 * n.y + L10 * n.z);
+}
+
 void main() {
   float sL = step(vW.y, vW.x); // 1 when left breast dominates this fragment
   float w = max(vW.x, vW.y);
@@ -245,13 +296,6 @@ void main() {
   vec3 N = normalize(vNrm);
   vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N));
   vec3 B = cross(N, T);
-
-  // pores (fade when minified or at grazing angles to avoid shimmer/striping)
-  vec2 pp = vRest * 9.0;
-  float pFade = clamp(1.0 - fwidth(pp.x) * 0.55, 0.0, 1.0) * smoothstep(0.05, 0.30, N.z);
-  float n0 = vnoise(pp);
-  vec2 poreG = vec2(vnoise(pp + vec2(0.37, 0.0)) - n0,
-                    vnoise(pp + vec2(0.0, 0.37)) - n0) * pFade;
 
   // areola mask with organic rim wobble
   float wob = (fbm(aq * (14.0 / max(aR, 0.001)) + 11.3) - 0.5) * aR * 0.09;
@@ -273,7 +317,7 @@ void main() {
            * 0.30 * aMask * uAreola.z;
   }
 
-  vec2 g = poreG * 0.16 + mGrad * 0.5;
+  vec2 g = mGrad * 0.5;
   N = normalize(N + T * g.x + B * g.y);
 
   // ---- albedo: hue-zoned living skin ----
@@ -288,9 +332,9 @@ void main() {
 
   float cleav = clamp(vW.x * vW.y * 6.0, 0.0, 1.0);
   float creaseV = mix(vA.w, vA.z, sL);
-  float fold = clamp(lower * smoothstep(0.40, 0.06, w) * step(0.003, w) + creaseV * 1.3, 0.0, 1.0);
+  float fold = clamp(lower * smoothstep(0.40, 0.06, w) * step(0.003, w) + creaseV * 1.0, 0.0, 1.0);
   float flush = clamp(cleav * 0.6 + fold * 0.8, 0.0, 1.0);
-  alb = mix(alb, alb * vec3(1.10, 0.80, 0.76), flush * 0.30 * (1.0 - uTone * 0.4));
+  alb = mix(alb, alb * vec3(1.10, 0.80, 0.76), flush * 0.22 * (1.0 - uTone * 0.4));
 
   float vein = smoothstep(0.45, 0.75, fbm(vRest * vec2(0.55, 0.22) + 3.7))
              * smoothstep(-2.0, 12.0, vRest.y) * (1.0 - w);
@@ -302,50 +346,64 @@ void main() {
   alb = mix(alb, areCol * vec3(0.80, 0.66, 0.66), nipM * 0.6);
 
   // ---- occlusion (blood-tinted, not black) ----
-  float ao = clamp(1.0 - 0.50 * cleav - 0.60 * fold, 0.0, 1.0);
+  float ao = clamp(1.0 - 0.50 * cleav - 0.45 * fold, 0.0, 1.0);
   vec3 aoTint = mix(vec3(0.45, 0.28, 0.24), vec3(1.0), ao);
 
-  float rough = 0.47
-    + 0.08 * (fbm(vRest * 1.7) - 0.5)
+  float rough = 0.40
     - 0.08 * nipM
-    - 0.06 * uTone
-    - 0.18 * mg
-    + 0.05 * aMask * uAreola.z;
+    - 0.05 * uTone
+    - 0.16 * mg
+    + 0.06 * aMask * uAreola.z;
   rough = clamp(rough, 0.18, 0.85);
 
-  // ---- lighting: soft area key + cool fill + top rim ----
+  // ---- lighting: pre-integrated skin + dual-lobe spec + SH ambient ----
   vec3 V = normalize(cameraPosition - vPos);
-  float thick = (0.30 + 0.70 * w) * (1.0 - uTone * 0.45);
+
+  // micro detail perturbs the SPECULAR normal only; diffuse stays smooth
+  vec3 micro = texture2D(uMicro, vRest / 2.6).rgb;
+  vec3 Ns = normalize(N + T * (micro.r - 0.5) * 0.22 + B * (micro.g - 0.5) * 0.22);
+  float rough2 = clamp(rough + (micro.b - 0.5) * 0.16, 0.15, 0.9);
+
+  // specular AA: widen roughness by geometric normal variance (Filament)
+  vec3 duN = dFdx(N);
+  vec3 dvN = dFdy(N);
+  float kernelR = min(0.3 * (dot(duN, duN) + dot(dvN, dvN)), 0.2);
+  float alphaR = rough2 * rough2;
+  float roughEff = pow(clamp(alphaR * alphaR + kernelR, 0.0001, 1.0), 0.25);
+
+  // curvature drives scattering; a soft mass scatters even where it is flat
+  float invR = length(fwidth(N)) / max(length(fwidth(vPos)), 1e-6);
+  float lutIn = clamp(max(invR * 2.4, 0.30 + 0.45 * w * (1.0 - uShape.w * 0.4)), 0.0, 1.0);
+  lutIn *= 1.0 - uTone * 0.35;
 
   vec3 K = normalize(vec3(0.55, 0.50, 0.66));
   vec3 K1 = normalize(K + vec3(0.22, 0.10, 0.0));
   vec3 K2 = normalize(K + vec3(-0.12, 0.24, 0.10));
   vec3 K3 = normalize(K + vec3(-0.10, -0.22, 0.06));
-  float keyD = (wrapDiff(N, K1, 0.36) + wrapDiff(N, K2, 0.36) + wrapDiff(N, K3, 0.36)) / 3.0;
-  vec3 keyC = vec3(1.06, 0.96, 0.88) * 1.55;
+  float ndlAvg = (dot(N, K1) + dot(N, K2) + dot(N, K3)) / 3.0;
+  vec3 keyC = vec3(1.06, 0.96, 0.88) * 1.45;
+  vec3 brdfD = preIntSkin(ndlAvg, lutIn);
 
-  float ndlK = dot(N, K);
-  // terminator band: scattered red glow where light wraps into shadow
-  float band = exp(-pow((ndlK - 0.05) / 0.30, 2.0));
-  float sss = (pow(1.0 - abs(ndlK), 3.0) * 0.6 + band * 0.9) * thick;
   vec3 H = normalize(K + V);
-  float ndh = max(dot(N, H), 0.0);
+  float ndh = max(dot(Ns, H), 0.0);
   float hdv = max(dot(H, V), 0.0);
-  float fres0 = 0.022 + 0.978 * pow(1.0 - hdv, 5.0);
-  float spec = (ggx(ndh, rough) * 0.82 + ggx(ndh, rough * 0.5) * 0.18) * fres0
-             * smoothstep(-0.05, 0.18, ndlK);
+  float fr = 0.028 + 0.972 * pow(1.0 - hdv, 5.0);
+  float spec = (ggx(ndh, roughEff * 0.75) * 0.85 + ggx(ndh, roughEff * 1.30) * 0.15) * fr
+             * smoothstep(-0.05, 0.18, dot(N, K));
 
-  vec3 col = keyC * (alb * keyD + vec3(0.52, 0.13, 0.07) * sss * 0.30 + vec3(spec));
+  vec3 col = keyC * (alb * brdfD + vec3(spec));
 
   vec3 F = normalize(vec3(-0.65, 0.05, 0.55));
-  col += vec3(0.36, 0.44, 0.60) * 0.48 * alb * wrapDiff(N, F, 0.36);
+  col += vec3(0.36, 0.44, 0.60) * 0.40 * alb * wrapDiff(N, F, 0.36);
   vec3 Rm = normalize(vec3(0.10, 0.92, -0.38));
-  col += vec3(0.90, 0.85, 0.80) * 0.35 * alb * wrapDiff(N, Rm, 0.20);
+  col += vec3(0.90, 0.85, 0.80) * 0.30 * alb * wrapDiff(N, Rm, 0.20);
 
-  vec3 amb = mix(vec3(0.060, 0.050, 0.054), vec3(0.115, 0.118, 0.135), N.y * 0.5 + 0.5);
-  col += alb * amb;
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
-  col += fres * vec3(0.055, 0.060, 0.072) * (0.4 + 0.6 * (N.y * 0.5 + 0.5));
+  // soft studio ambient
+  col += alb * shIrradiance(N) * 0.32;
+
+  // asperity rim (peach fuzz) keeps the silhouette alive
+  float ndv = max(dot(N, V), 0.0);
+  col += pow(1.0 - ndv, 4.0) * vec3(0.55, 0.34, 0.26) * 0.12 * clamp(ndlAvg * 0.5 + 0.5, 0.0, 1.0);
 
   col *= aoTint;
 

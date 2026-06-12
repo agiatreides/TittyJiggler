@@ -20,8 +20,23 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-#stage {
+#rot {
   position: fixed;
+  inset: 0;
+}
+/* phones held portrait: rotate the whole stage so the scene is always widescreen */
+body.rotated #rot {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: 100vh;
+  height: 100vw;
+  transform-origin: top left;
+  transform: rotate(90deg) translateY(-100%);
+}
+
+#stage {
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -29,15 +44,36 @@ html, body {
   touch-action: none;
 }
 
+#fsbtn {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--txt);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity 0.3s, transform 0.2s;
+}
+#fsbtn:active { transform: scale(0.92); }
+body.zen #fsbtn { opacity: 0; pointer-events: none; }
+
 #vignette {
-  position: fixed;
+  position: absolute;
   inset: 0;
   pointer-events: none;
   background: radial-gradient(ellipse 120% 95% at 50% 46%, transparent 52%, rgba(5, 4, 6, 0.55) 88%, rgba(3, 2, 4, 0.9) 100%);
 }
 
 #wordmark {
-  position: fixed;
+  position: absolute;
   top: calc(10px + env(safe-area-inset-top));
   left: calc(14px + env(safe-area-inset-left));
   font-size: 13px;
@@ -49,7 +85,7 @@ html, body {
 }
 
 #gear {
-  position: fixed;
+  position: absolute;
   right: calc(14px + env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
   width: 42px;
@@ -69,7 +105,7 @@ html, body {
 #gear:active { transform: scale(0.92); }
 
 #sheet {
-  position: fixed;
+  position: absolute;
   left: 50%;
   bottom: 0;
   transform: translate(-50%, 105%);
@@ -194,7 +230,7 @@ html, body {
 .btns button.primary { border-color: rgba(217, 138, 122, 0.5); color: var(--accent); }
 
 #toast {
-  position: fixed;
+  position: absolute;
   left: 50%;
   bottom: calc(76px + env(safe-area-inset-bottom));
   transform: translateX(-50%);

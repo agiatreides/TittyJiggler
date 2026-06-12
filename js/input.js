@@ -31,16 +31,30 @@ export class Input {
     this.zen = on;
     this.setZen(on);
     if (on) {
-      if (document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
+      const el = document.documentElement;
+      if (el.requestFullscreen) {
+        el.requestFullscreen().then(() => {
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        }).catch(() => {});
+        this.toast('long-press to exit');
+      } else {
+        // iPhone Safari has no fullscreen API
+        this.toast('long-press to exit · Add to Home Screen for true fullscreen', 4200);
       }
-      this.toast('long-press to exit');
     } else if (!skipFs && document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
   }
 
   ndc(e) {
+    if (this.rotated) {
+      const W = window.innerWidth, H = window.innerHeight;
+      const cx = e.clientY;
+      const cy = W - e.clientX;
+      return [(cx / H) * 2 - 1, -((cy / W) * 2 - 1)];
+    }
     const r = this.canvas.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)];
   }

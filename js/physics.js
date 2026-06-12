@@ -85,6 +85,7 @@ export class MotionInput {
     // Apple reports accelerationIncludingGravity with sign opposite to spec
     this.flip = this.needsPermission ? -1 : 1;
     this.granted = !this.needsPermission;
+    this.extraAngle = 0; // +90 when the stage is CSS-rotated to force landscape
     this._handler = (e) => this._onMotion(e);
   }
   async requestPermission() {
@@ -106,6 +107,7 @@ export class MotionInput {
     let a = 0;
     if (screen.orientation && typeof screen.orientation.angle === 'number') a = screen.orientation.angle;
     else if (typeof window.orientation === 'number') a = window.orientation;
+    a += this.extraAngle;
     const r = a * Math.PI / 180;
     const ca = Math.cos(r), sa = Math.sin(r);
     return [x * ca + y * sa, y * ca - x * sa];

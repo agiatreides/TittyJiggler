@@ -4,8 +4,10 @@ const GROUPS = [
   { name: 'Shape', rows: [
     { key: 'size', label: 'Size', min: 0.5, max: 1.7 },
     { key: 'sag', label: 'Perk ↔ Sag', min: 0, max: 1 },
+    { key: 'width', label: 'Slender ↔ Wide', min: 0, max: 1 },
     { key: 'sep', label: 'Separation', min: 0, max: 1 },
     { key: 'firm', label: 'Firmness', min: 0, max: 1 },
+    { key: 'asym', label: 'Asymmetry', min: 0, max: 1 },
   ]},
   { name: 'Skin', seg: { key: 'race', options: ['Caucasian', 'Tan', 'Black'] }, rows: [
     { key: 'tone', label: 'Tone', min: 0, max: 1 },
@@ -127,6 +129,8 @@ export function buildUI({ onChange, onZen, motion, toast }) {
   sheet.appendChild(btns);
 
   gear.addEventListener('click', () => sheet.classList.toggle('open'));
+  const fsb = document.getElementById('fsbtn');
+  if (fsb) fsb.addEventListener('click', () => { sheet.classList.remove('open'); onZen(true); });
   // click/tap anywhere outside the sheet closes it
   document.addEventListener('pointerdown', (e) => {
     if (!sheet.classList.contains('open')) return;

@@ -4,6 +4,7 @@ import { derived, globalTone } from './surface.js';
 import { BreastPhysics, MotionInput, Haptics } from './physics.js';
 import { Input } from './input.js';
 import { buildUI, showToast } from './ui.js';
+import { makeMicroTexture } from './microtex.js';
 
 const canvas = document.getElementById('stage');
 const isMobile = navigator.maxTouchPoints > 1;
@@ -25,6 +26,7 @@ const camera = new THREE.PerspectiveCamera(30, 1, 1, 300);
 
 const uniforms = {
   uShape:  { value: new THREE.Vector4() },
+  uShape2: { value: new THREE.Vector4() },
   uAreola: { value: new THREE.Vector4() },
   uTone:   { value: 0.3 },
   uBreath: { value: 0 },
@@ -32,7 +34,9 @@ const uniforms = {
   uJig:    { value: [new THREE.Vector3(), new THREE.Vector3()] },
   uJig2:   { value: [new THREE.Vector3(), new THREE.Vector3()] },
   uPoke:   { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] },
+  uMicro:  { value: null },
 };
+uniforms.uMicro.value = makeMicroTexture(renderer);
 
 const seg = isMobile ? [256, 200] : [320, 250];
 const geo = new THREE.PlaneGeometry(64, 50, seg[0], seg[1]);
@@ -55,6 +59,7 @@ const pokeT = [{ pos: [0, 0, 0], d: 0 }, { pos: [0, 0, 0], d: 0 }];
 function applySettings(S) {
   const D = derived(S);
   uniforms.uShape.value.set(S.size, S.sag, S.sep, S.firm);
+  uniforms.uShape2.value.set(S.width ?? 0.5, S.asym ?? 0.35, 0, 0);
   uniforms.uAreola.value.set(0.16 + 0.30 * S.aSize, S.aShade, S.aTex, S.nip);
   uniforms.uTone.value = globalTone(S);
   uniforms.uNipPos.value.set(S.nipX, S.nipY);
@@ -63,13 +68,16 @@ function applySettings(S) {
 }
 
 // Constant framing (reference bust at size=1) so the size slider visibly
-// scales the breasts against a fixed torso instead of rescaling the camera.
+// scales the breasts against a fixed torso. Fits WHICHEVER axis fills more:
+// landscape fits the bust width edge-to-edge, portrait fits its height.
 function frameCamera() {
   const top = 10.5, bottom = -16.0;
   const midY = (top + bottom) / 2;
-  const visH = (top - bottom) * 1.04;
   const fov = (camera.fov * Math.PI) / 180;
-  const dist = visH / 2 / Math.tan(fov / 2) + 4.0;
+  const distH = ((top - bottom) * 1.04) / 2 / Math.tan(fov / 2);
+  const halfW = 21.0;
+  const distW = halfW / (Math.tan(fov / 2) * camera.aspect);
+  const dist = Math.max(Math.min(distH, distW), 24) + 4.0;
   camera.position.set(0, midY + 2.5, dist);
   camera.lookAt(0, midY, 2.5);
 }
@@ -103,8 +111,17 @@ motion.start(); // no-op until granted on iOS; live immediately on Android
 applySettings(ui.settings);
 resize();
 window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
+  // phones in portrait: render landscape and CSS-rotate the whole stage,
+  // so the scene is always widescreen (browsers cannot lock orientation
+  // outside fullscreen)
+  const rotated = isMobile && window.innerHeight > window.innerWidth;
+  document.body.classList.toggle('rotated', rotated);
+  input.rotated = rotated;
+  motion.extraAngle = rotated ? 90 : 0;
+  const w = rotated ? window.innerHeight : window.innerWidth;
+  const h = rotated ? window.innerWidth : window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();

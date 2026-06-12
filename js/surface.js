@@ -5,6 +5,8 @@
 export const DEFAULTS = {
   size: 1.0,
   sag: 0.45,
+  width: 0.5,
+  asym: 0.35,
   nipX: 0,
   nipY: 0,
   sep: 0.5,
@@ -46,17 +48,18 @@ function smax(a, b, k) {
 }
 
 function breastField(px, py, s, S, D) {
-  // mirror the shader's per-side asymmetry
-  const R = D.R * (s < 0 ? 1.030 : 0.985);
-  const depth = D.depth * (s < 0 ? 1.015 : 0.99);
-  const sagS = D.sagS * (s < 0 ? 1.05 : 0.97);
+  // mirror the shader's per-side asymmetry + width/splay
+  const am = (S.asym ?? 0.35) * 2.0;
+  const R = D.R * (1 + (s < 0 ? 0.030 : -0.015) * am);
+  let depth = D.depth * (1 + (s < 0 ? 0.015 : -0.010) * am);
+  const sagS = D.sagS * (1 + (s < 0 ? 0.05 : -0.03) * am);
   const { sep } = D;
-  const cy = D.cy + (s < 0 ? 0.18 : -0.12);
+  const cy = D.cy + (s < 0 ? 0.18 : -0.12) * am;
   let qx = (px - s * sep) * s;
   let qy = py - cy;
   const r0 = Math.hypot(qx, qy) / R;
   const cw = Math.pow(Math.max(1 - r0 * r0 * 0.55, 0), 2);
-  const qsx = qx;
+  const qsx = qx - 0.30 * (S.nipX ?? 0) * R * cw;
   const qsy = qy + sagS * cw;
   const lower = Math.min(Math.max(-qsy / R, 0), 1);
   const upper = Math.min(Math.max(qsy / R, 0), 1);
@@ -64,7 +67,9 @@ function breastField(px, py, s, S, D) {
     + 0.30 * (0.45 + 0.55 * S.sag) * lower
     + 0.20 * Math.min(Math.max(qx / R, 0), 1.2)
     - 0.10 * upper * S.sag);
-  const r = Math.hypot(qsx * 0.92, qsy) / Rl;
+  const W = 0.78 + 0.40 * (S.width ?? 0.5);
+  depth *= Math.pow(1 / W, 0.6);
+  const r = Math.hypot((qsx * 0.92) / W, qsy) / Rl;
   const k = 1.35 + upper * (0.55 + 1.1 * S.sag) - lower * 0.45 * S.sag;
   const d = depth * Math.pow(Math.max(1 - r * r, 0), k);
   return { d, w: Math.min(Math.max(d / depth, 0), 1) };
